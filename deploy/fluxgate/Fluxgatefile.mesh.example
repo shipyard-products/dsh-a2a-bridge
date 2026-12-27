@@ -1,0 +1,41 @@
+# Fluxgate v0.2/v0.3 example for exposing dsh-a2a-bridge mesh behind TLS.
+# Validate offline before rollout:
+#   fluxgate validate --strict-gitops --offline --config Fluxgatefile.mesh.example
+{
+    http_port 8080
+    grace_period 15s
+    metrics 127.0.0.1:9102
+    log {
+        level INFO
+    }
+
+    vault {
+        addr env(VAULT_ADDR)
+        auth approle
+        sync dns kv/data/<env>/fluxgate/dns-tokens 5m
+    }
+}
+
+a2a-mesh.example.com {
+    tls {
+        issuer acme {
+            email ops@example.com
+            ca letsencrypt
+        }
+        dns cloudflare {vault.dns.cf_api_token}
+        renew_before 30d
+        storage vault kv/data/<env>/fluxgate/certs
+    }
+
+    @health path /healthz
+    handle @health {
+        reverse_proxy http://dsh-a2a-mesh.a2a-mesh.svc.cluster.local:41412
+    }
+
+    @mcp path /mcp
+    handle @mcp {
+        reverse_proxy http://dsh-a2a-mesh.a2a-mesh.svc.cluster.local:41412
+    }
+
+    respond "Not Found" 404
+}
