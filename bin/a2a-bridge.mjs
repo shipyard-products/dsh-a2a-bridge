@@ -46,7 +46,7 @@ function printUsage(stream = process.stderr) {
       'Usage: dsh-a2a-bridge <command> [options]',
       '',
       'Commands:',
-      '  mesh --config <file> [--host 127.0.0.1] [--port 41412] Start the standalone HTTP MCP-to-A2A bridge',
+      '  mesh --config <file> [--host 127.0.0.1] [--port 41412] [--handoff-dir <dir>] Start the standalone HTTP MCP-to-A2A bridge',
       '  mcp                                    Start shared peer-neutral stdio MCP server',
       '  codex-mcp                              Start dedicated single-peer Codex-as-MCP stdio server',
       '  serve [--host 127.0.0.1] [--port 41410] Start A2A HTTP + JSON-RPC 2.0 gateway',
@@ -74,8 +74,12 @@ async function main() {
       if (!configPath) throw new Error('mesh requires --config <file>')
       const host = parseFlag(rest, '--host', '127.0.0.1')
       const port = Number(parseFlag(rest, '--port', '41412'))
+      const handoffDir = parseFlag(rest, '--handoff-dir', process.env.A2A_HANDOFF_DIR)
       const config = JSON.parse(readFileSync(configPath, 'utf8'))
-      createMeshServer({ host, config }).listen(port, host)
+      createMeshServer({ host, config, handoffDir }).listen(port, host, () => {
+        process.stderr.write(`[dsh-a2a-bridge] Mesh MCP server listening on http://${host}:${port}/mcp\n`)
+        process.stderr.write(`[dsh-a2a-bridge] Health: http://${host}:${port}/healthz | Handoff: ${handoffDir ? 'enabled' : 'disabled'}\n`)
+      })
       return
     }
 

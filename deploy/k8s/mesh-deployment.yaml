@@ -1,0 +1,129 @@
+# Single-writer Kubernetes manifest for dsh-a2a-bridge mesh.
+# Provision Secret `dsh-a2a-mesh-secret` with key `A2A_BRIDGE_TOKEN` via Vault/ESO
+# or your secret manager before applying. Do not commit real tokens.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: a2a-mesh
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: dsh-a2a-mesh-handoffs
+  namespace: a2a-mesh
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dsh-a2a-mesh-peers
+  namespace: a2a-mesh
+data:
+  peers.json: |
+    {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dsh-a2a-mesh
+  namespace: a2a-mesh
+  labels:
+    app.kubernetes.io/name: dsh-a2a-mesh
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: dsh-a2a-mesh
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: dsh-a2a-mesh
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mesh
+          image: ghcr.io/shipyard-products/dsh-a2a-bridge:main
+          imagePullPolicy: IfNotPresent
+          args:
+            - "--config"
+            - "/etc/dsh-a2a-bridge/peers.json"
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - "41412"
+            - "--handoff-dir"
+            - "/data/handoffs"
+          ports:
+            - name: http
+              containerPort: 41412
+          env:
+            - name: A2A_BRIDGE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: dsh-a2a-mesh-secret
+                  key: A2A_BRIDGE_TOKEN
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 192Mi
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          volumeMounts:
+            - name: peers
+              mountPath: /etc/dsh-a2a-bridge
+              readOnly: true
+            - name: handoffs
+              mountPath: /data/handoffs
+      volumes:
+        - name: peers
+          configMap:
+            name: dsh-a2a-mesh-peers
+        - name: handoffs
+          persistentVolumeClaim:
+            claimName: dsh-a2a-mesh-handoffs
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dsh-a2a-mesh
+  namespace: a2a-mesh
+spec:
+  selector:
+    app.kubernetes.io/name: dsh-a2a-mesh
+  ports:
+    - name: http
+      port: 41412
+      targetPort: http

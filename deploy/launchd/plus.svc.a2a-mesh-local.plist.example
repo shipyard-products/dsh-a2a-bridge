@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>plus.svc.a2a-mesh-local</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>&lt;NODE_BIN&gt;</string>
+    <string>&lt;INSTALL_DIR&gt;/bin/a2a-bridge.mjs</string>
+    <string>mesh</string>
+    <string>--config</string>
+    <string>&lt;HOME&gt;/.config/dsh-a2a-bridge/peers.json</string>
+    <string>--host</string>
+    <string>127.0.0.1</string>
+    <string>--port</string>
+    <string>41412</string>
+    <string>--handoff-dir</string>
+    <string>&lt;HOME&gt;/.local/state/dsh-a2a-bridge/handoffs</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>A2A_BRIDGE_TOKEN</key>
+    <string>&lt;REPLACE_WITH_RANDOM_TOKEN&gt;</string>
+    <key>A2A_HANDOFF_DIR</key>
+    <string>&lt;HOME&gt;/.local/state/dsh-a2a-bridge/handoffs</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>&lt;HOME&gt;/Library/Logs/dsh-a2a-bridge/stdout.log</string>
+  <key>StandardErrorPath</key>
+  <string>&lt;HOME&gt;/Library/Logs/dsh-a2a-bridge/stderr.log</string>
+</dict>
+</plist>
