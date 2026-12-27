@@ -62,3 +62,38 @@ test('mesh rejects unprotected remote binding and invalid peer URLs', () => {
   assert.throws(() => createMeshServer({ host: '0.0.0.0', config: {}, token: '' }), /requires/)
   assert.throws(() => createMeshServer({ config: { bad: { url: 'http://example.com' } } }), /HTTPS/)
 })
+
+test('three clients relay a briefing and a restarted bridge preserves it', async t => {
+  const { mkdtempSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const dir = mkdtempSync(join(tmpdir(), 'mesh-handoff-'))
+  t.after(() => rmSync(dir, { recursive: true }))
+  const options = { config: {}, env: { A2A_HANDOFF_DIR: dir }, token: 'test-handoff' }
+  const endpoint = await listen(t, createMeshServer(options))
+  const client = (url, version) => async (name, args) => {
+    const response = await fetch(url + '/mcp', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer test-handoff',
+        'MCP-Protocol-Version': version },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+    })
+    const { result } = await response.json()
+    return result.isError ? result.content[0].text : JSON.parse(result.content[0].text)
+  }
+  const codex = client(endpoint, '2025-11-25')
+  const agy = client(endpoint, '2025-06-18')
+  const grok = client(endpoint, '2025-03-26')
+  const { handoffId } = await codex('handoff_create', { summary: 'Build passed', nextAction: 'Review' })
+  const read = { handoffId }
+  const { revision } = await agy('handoff_resume', read)
+  const change = { ...read, revision, summary: 'Review complete', nextAction: 'Verify build' }
+  assert.equal((await agy('handoff_update', change)).revision, 2)
+  assert.match(await codex('handoff_update', change), /Revision changed/)
+  assert.equal((await grok('handoff_resume', read)).nextAction, 'Verify build')
+  assert.equal((await grok('handoff_update', { ...change, revision: 2, nextAction: 'Return to Codex' })).revision, 3)
+  assert.equal((await codex('handoff_resume', read)).nextAction, 'Return to Codex')
+  const restarted = client(await listen(t, createMeshServer(options)), '2025-11-25')
+  assert.equal((await restarted('handoff_resume', read)).revision, 3)
+  assert.throws(() => createMeshServer({ ...options, token: '' }), /requires/)
+})

@@ -39,3 +39,13 @@ url = "http://127.0.0.1:41412/mcp"
 ```
 
 启用 Bearer 鉴权时，在该配置段增加 `bearer_token_env_var = "A2A_MESH_CLIENT_TOKEN"`，并通过 Codex 进程的环境注入令牌。服务端与客户端分别配置凭据。
+
+## Codex、AGY 与 Grok 会话接力
+
+用独立的非 root 服务账户运行 Bridge。通过服务管理器注入 `A2A_BRIDGE_TOKEN`，并将 `A2A_HANDOFF_DIR` 指向该账户专用的持久目录。目录仅供一个 Bridge 进程写入。外部客户端统一访问 TLS 反代后的 `https://bridge.example.com/mcp`。共享 Bearer 凭据的客户端属于同一信任域。
+
+- Codex 使用前面的 `config.toml` 配置并替换 URL。
+- AGY 使用 `agy mcp add --type http --header "Authorization: Bearer TOKEN" a2a_mesh https://bridge.example.com/mcp`。
+- Grok CLI 使用 `grok mcp add --transport http --header "Authorization: Bearer TOKEN" a2a_mesh https://bridge.example.com/mcp`。将客户端认证配置保存在受保护的用户配置中。
+
+首次交接调用 `handoff_create(summary, nextAction)`。后续会话携带同一个 `handoffId` 调用 `handoff_resume`，读取已确认的进展与下一步。接手后用返回的 `revision` 调用 `handoff_update`。若另一会话先写入，服务器拒绝旧版本更新，接手方重新读取再提交。记录只应包含交接摘要、任务引用和下一步，避免输入凭据和完整对话。A2A 上下文 ID 仍归各远端 Agent 所有。
